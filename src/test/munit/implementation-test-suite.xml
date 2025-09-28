@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:munit="http://www.mulesoft.org/schema/mule/munit" xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+	xsi:schemaLocation="
+		http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+		http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+		http://www.mulesoft.org/schema/mule/munit-tools  http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd">
+	<munit:config name="implementation-test-suite.xml" />
+	<munit:test name="registerNewPatient-ExistingPatient" doc:id="12331c5d-b1f5-40dd-a1bb-4ff130369ed5" description="Test">
+		<munit:behavior >
+			<munit-tools:mock-when doc:name="Mock Email Validation" doc:id="403ef35b-2b80-471d-931b-64cf35da9098" processor="validation:is-email">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="email" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="a9fcc546-0d41-4a01-84ad-1292d1bffe95" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return >
+					<munit-tools:payload value="#[payload]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when doc:name="Mock Check DB to return a patient" doc:id="5ac6c30f-5a4f-40f1-81f9-772a1c791789" processor="db:select">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Check DB" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="d0c449a3-ee6a-4460-b8bf-3b8bc058f736" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return >
+					<munit-tools:payload value="#[[{patientId: 'PAT-0001'}]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution >
+			<munit:set-event doc:name="Set Event" doc:id="4d48085b-f930-4b53-ac2e-d39b97bfd32d" >
+				<munit:payload value='#[{&#10;    "firstName": "Main",&#10;    "lastName": "Tim",&#10;    "email": "main.tim@example.com",&#10;    "phone": "+1-917-555-6018",&#10;    "gender": "Male",&#10;    "address": "55 East 89th St, New York, NY",&#10;    "dateOfBirth": "1993-12-14",&#10;    "passwordHash": "zainSecureHash67",&#10;    "insurance": true,&#10;    "reasonOfVisit": "Stomach Pain"&#10;  }]' />
+			</munit:set-event>
+			<flow-ref doc:name="Flow-ref to registerNewPatient" doc:id="8c3c8bbf-9e7d-4829-bc16-2dc510e2c105" name="registerNewPatient"/>
+		</munit:execution>
+		<munit:validation >
+			<munit-tools:assert-that doc:name="Assert that" doc:id="7bb27405-a463-4797-9ddb-a75c0c1a7e8c" expression="#[payload.message]" is="#[MunitTools::equalTo('Patient already exists')]"/>
+			<munit-tools:assert-that doc:name="Assert that" doc:id="338802ea-b3ee-4e9b-b451-c1f83575a278" expression="#[payload.patientId]" is="#[MunitTools::equalTo('PAT-0001')]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="registerNewPatient-NewPatient" doc:id="822bb9ef-666c-4bca-8441-0e765e21e0ea" >
+		<munit:behavior >
+			<munit-tools:mock-when doc:name="Mock DB select to return empty " doc:id="605f5238-4fd0-4b81-8aa9-03ebade669c6" processor="db:select">
+				<munit-tools:with-attributes>
+					<munit-tools:with-attribute whereValue="Check DB" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="d0c449a3-ee6a-4460-b8bf-3b8bc058f736" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return>
+					<munit-tools:payload value="#[[]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when doc:name="Mock Get Last Patient ID" doc:id="cfe82849-d0de-4eb8-9b6f-279efbae5572" processor="db:select">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Get Last Patient ID" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="612108be-9c1d-48b6-864f-30def454b810" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return >
+					<munit-tools:payload value="#[[{patientId:'PAT-0034'}]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when doc:name="Mock crypto" doc:id="000384da-0512-435b-a828-d51bedd19ee0" processor="crypto:jce-encrypt-pbe">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Jce encrypt pbe" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="a5d42691-160c-4069-a3b7-4359fa8e940f" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return >
+					<munit-tools:payload value="#['encryptedPassword']" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when doc:name="Mock DB insert" doc:id="f93ef6c1-1eea-4553-97ab-1984146bac68" processor="db:insert">
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Insert" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="aa34fe8c-528c-4811-b59e-2b4a8d7377c0" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return >
+					<munit-tools:payload value="#[{affectedRows:1}]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution >
+			<munit:set-event doc:name="Set Event" doc:id="7a3ae3fc-9e24-4367-9e09-ce89c2519c48">
+				<munit:payload value='#[{&#10;    "firstName": "Main",&#10;    "lastName": "Tim",&#10;    "email": "main.tim@example.com",&#10;    "phone": "+1-917-555-6018",&#10;    "gender": "Male",&#10;    "address": "55 East 89th St, New York, NY",&#10;    "dateOfBirth": "1993-12-14",&#10;    "passwordHash": "zainSecureHash67",&#10;    "insurance": true,&#10;    "reasonOfVisit": "Stomach Pain"&#10;  }]' />
+			</munit:set-event>
+			<flow-ref doc:name="Flow-ref to registerNewPatient" doc:id="09e5318c-1bab-4c64-9871-6387272da455" name="registerNewPatient" />
+		</munit:execution>
+		<munit:validation >
+			<munit-tools:assert-that doc:name="Assert that" doc:id="2b3dbda4-e622-4f4f-98e4-876dd9dee0ec" expression="#[payload.message]" is="#[MunitTools::equalTo('Patient registered successfully')]"/>
+			<munit-tools:assert-that doc:name="Assert that" doc:id="e8982f41-d421-4dd6-bd67-d7127c121954" expression="#[payload.patientId]" is="#[MunitTools::equalTo('PAT-0002')]"/>
+			<munit-tools:assert-that doc:name="Assert that" doc:id="a806a8de-0dae-46ae-9d7e-d418a9583455" expression="#[payload.correlationId]" is="#[MunitTools::notNullValue()]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="registerNewPatient-InsertFails" doc:id="66cd9be6-bd5c-4e12-a5ce-5b5a23ab533b" >
+		<munit:behavior >
+			<munit-tools:mock-when doc:name="Mock DB select to return empty " doc:id="56ba72d3-cc39-4a5e-b742-aabd2c28df8d" processor="db:select" >
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Check DB" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="d0c449a3-ee6a-4460-b8bf-3b8bc058f736" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return >
+					<munit-tools:payload value="#[[]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when doc:name="Mock Get Last Patient ID" doc:id="0fe213d7-adfe-4266-892f-b3355c58e1eb" processor="db:select" >
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Get Last Patient ID" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="612108be-9c1d-48b6-864f-30def454b810" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return >
+					<munit-tools:payload value="#[[{patientId:'PAT-0034'}]]" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when doc:name="Mock crypto" doc:id="a4a61738-3eb9-4283-a1d0-8c3a204987dc" processor="crypto:jce-encrypt-pbe" >
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Jce encrypt pbe" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="a5d42691-160c-4069-a3b7-4359fa8e940f" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return >
+					<munit-tools:payload value="#['encryptedPassword']" />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+			<munit-tools:mock-when doc:name="Mock DB insert" doc:id="ef2b39e5-0f07-40ef-be16-7964fcc4b061" processor="db:insert" >
+				<munit-tools:with-attributes >
+					<munit-tools:with-attribute whereValue="Insert" attributeName="doc:name" />
+					<munit-tools:with-attribute whereValue="aa34fe8c-528c-4811-b59e-2b4a8d7377c0" attributeName="doc:id" />
+				</munit-tools:with-attributes>
+				<munit-tools:then-return >
+					<munit-tools:error typeId='"DB:INSERT" ' />
+				</munit-tools:then-return>
+			</munit-tools:mock-when>
+		</munit:behavior>
+		<munit:execution >
+			<munit:set-event doc:name="Set Event" doc:id="58205e04-e4c5-4b1a-a562-97e812466e06">
+				<munit:payload value="#[{firstName:'Bob', email:'bob@abc.com'}]" />
+			</munit:set-event>
+			<flow-ref doc:name="Flow-ref to registerNewPatient" doc:id="a9d10ddb-b852-4e6a-80c7-bdfcacfff259" name="registerNewPatient" />
+		</munit:execution>
+		<munit:validation >
+			<munit-tools:assert-that doc:name="Assert that" doc:id="fa842fdd-02ae-4232-bd7e-3819a92621b4" expression="#[payload.error]" is="#[MunitTools::equalTo('Could not register the patient')]"/>
+		</munit:validation>
+	</munit:test>
+	<munit:test name="getPatientByID-test" doc:id="36350785-2948-4d54-a69f-d5c6ce593aee">
+
+    <!-- Mock DB select to return a patient -->
+    <munit:behavior>
+        <munit-tools:mock-when processor="db:select" doc:name="Mock DB Select">
+            <munit-tools:then-return>
+                <munit-tools:payload value="#[
+                    [{
+                        patientId: 'PAT-001',
+                        name: 'John Doe',
+                        age: 35,
+                        gender: 'M'
+                    }]
+                ]" mediaType="application/java"/>
+            </munit-tools:then-return>
+        </munit-tools:mock-when>
+    </munit:behavior>
+
+    <!-- Set test event simulating HTTP GET -->
+    <munit:execution>
+       <munit:set-event doc:name="Set Event">
+    <munit:payload value="#[null]" mediaType="application/java"/>
+    <munit:attributes value="#[{ httpMethod: 'GET', uriParams: { patientId: 'PAT-001' } }]"/>
+    <munit:variables>
+        <munit:variable key="correlationId" value="test-corr-123"/>
+    </munit:variables>
+</munit:set-event>
+        <flow-ref doc:name="Flow-ref to getPatientByID" name="getPatientByID"/>
+    </munit:execution>
+
+    <!-- Assertions -->
+    <munit:validation>
+        <munit-tools:assert-that expression="#[payload.success]" is="#[MunitTools::equalTo(true)]" doc:name="Assert Success"/>
+        <munit-tools:assert-that expression="#[payload.data.patientId]" is="#[MunitTools::equalTo('PAT-001')]" doc:name="Assert Patient ID"/>
+        <munit-tools:assert-that expression="#[payload.data.name]" is="#[MunitTools::equalTo('John Doe')]" doc:name="Assert Patient Name"/>
+    </munit:validation>
+
+</munit:test>
+
+
+</mule>

@@ -1,0 +1,258 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:apikit="http://www.mulesoft.org/schema/mule/mule-apikit" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:http="http://www.mulesoft.org/schema/mule/http" xmlns:validation="http://www.mulesoft.org/schema/mule/validation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd http://www.mulesoft.org/schema/mule/mule-apikit http://www.mulesoft.org/schema/mule/mule-apikit/current/mule-apikit.xsd http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd  http://www.mulesoft.org/schema/mule/validation http://www.mulesoft.org/schema/mule/validation/current/mule-validation.xsd">
+    <http:listener-config name="api-booking-appointment-httpListenerConfig">
+        <http:listener-connection host="0.0.0.0" port="8081" />
+    </http:listener-config>
+    <apikit:config name="api-booking-appointment-config" api="resource::911ba26f-6cd0-47cd-9248-062abbc45fdf:api-booking-appointment:2.0.12:raml:zip:api-booking-appointment.raml" outboundHeadersMapName="outboundHeaders" httpStatusVarName="httpStatus" />
+    <flow name="api-booking-appointment-main">
+        <http:listener config-ref="api-booking-appointment-httpListenerConfig" path="/api/*">
+            <http:response statusCode="#[vars.httpStatus default 200]">
+                <http:body><![CDATA[#[output application/json --- payload]]]></http:body>
+                <http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+            </http:response>
+            <http:error-response statusCode="#[vars.httpStatus default 500]">
+                <http:body><![CDATA[#[payload]]]></http:body>
+                <http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+            </http:error-response>
+        </http:listener>
+        <apikit:router config-ref="api-booking-appointment-config" />
+        <error-handler>
+            <on-error-propagate type="APIKIT:BAD_REQUEST">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Bad request"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">400</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:NOT_FOUND">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Resource not found"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">404</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:METHOD_NOT_ALLOWED">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Method not allowed"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">405</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:NOT_ACCEPTABLE">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Not acceptable"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">406</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:UNSUPPORTED_MEDIA_TYPE">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Unsupported media type"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">415</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+            <on-error-propagate type="APIKIT:NOT_IMPLEMENTED">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Not Implemented"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">501</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+        </error-handler>
+    </flow>
+    <flow name="api-booking-appointment-console">
+        <http:listener config-ref="api-booking-appointment-httpListenerConfig" path="/console/*">
+            <http:response statusCode="#[vars.httpStatus default 200]">
+                <http:headers>#[vars.outboundHeaders default {}]</http:headers>
+            </http:response>
+            <http:error-response statusCode="#[vars.httpStatus default 500]">
+                <http:body>#[payload]</http:body>
+                <http:headers>#[vars.outboundHeaders default {}]</http:headers>
+            </http:error-response>
+        </http:listener>
+        <apikit:console config-ref="api-booking-appointment-config" />
+        <error-handler>
+            <on-error-propagate type="APIKIT:NOT_FOUND">
+                <ee:transform doc:name="Transform Message">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{message: "Resource not found"}]]></ee:set-payload>
+                    </ee:message>
+                    <ee:variables>
+                        <ee:set-variable variableName="httpStatus">404</ee:set-variable>
+                    </ee:variables>
+                </ee:transform>
+            </on-error-propagate>
+        </error-handler>
+    </flow>
+    <flow name="put:\appointments\(appointmentId)\update:application\json:api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="a7685015-59bf-4ddb-87cd-7901b9e21169">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/java
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+        <set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="02fbf6c5-f3ee-4c14-ac35-9da2011d6ba1" variableName="correlationId" />
+		<flow-ref doc:name="Flow Reference" doc:id="6e673911-357e-45c1-b29f-78e55be29203" name="putAppointment" />
+    </flow>
+    <flow name="put:\patients\(patientId)\insurance:application\json:api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="76cff64d-4ebe-4600-a9dc-4cdb94f2d16c">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+        <set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="8451f39c-31c5-4bf1-b013-2860daf48153" variableName="correlationId" />
+		<flow-ref doc:name="Flow Reference" doc:id="69338b8d-fb6d-4eaa-9fec-212ce763e335" name="putInsuranceByPatientID" />
+    </flow>
+    <flow name="put:\patients\(patientId):application\json:api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="3883fc95-a773-463b-83f3-9ddaadffc4f4">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+        <set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="5e2eecf8-32bb-4c4a-be30-d15e5d4899fb" variableName="correlationId" />
+		<flow-ref doc:name="Flow Reference" doc:id="7f78f502-c537-4bbe-b9c0-22ad3b1ad1fd" name="putPatientByID" />
+    </flow>
+    <flow name="get:\doctors\(doctorId)\availability:api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="cb9b18cf-21e6-44e4-9f48-89c781c466d9">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+        <set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="5f35146e-98f4-4c2f-a181-990003a5accd" variableName="correlationId" />
+		<flow-ref doc:name="Flow Reference" doc:id="7bce9411-1dc7-4d30-bc45-443208d2a234" name="getDoctoravailablity" />
+    </flow>
+    <flow name="get:\doctors:api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="2c390e73-2ad2-4180-9bd3-c6e5294cdf01">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+        <set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="01906175-c423-4db2-b402-16b6df82862a" variableName="correlationId" />
+		<flow-ref doc:name="Flow Reference" doc:id="364f1d84-480b-4583-9575-b1085de48dd2" name="getDoctors" />
+    </flow>
+    <flow name="get:\doctors\(doctorId):api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="91754809-d5dc-47bc-9f2c-24ea2a24546f">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+        <set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="ea294cef-1c9b-4b63-a7bc-d30e9c3471d8" variableName="correlationId" />
+		<flow-ref doc:name="Flow Reference" doc:id="701b6af2-99f9-4e34-ac02-cdf30904e8c9" name="getDoctorByID" />
+    </flow>
+    <flow name="get:\appointments\(patientId):api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="82dd7674-d56d-4899-8df9-a59de2d98713">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+        <set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="47b45029-289c-4fbe-892b-d3f3bbeb9ae1" variableName="correlationId" />
+		<flow-ref doc:name="Flow Reference" doc:id="02fd2ea5-56d6-42c9-ab8e-57ad309739aa" name="getAppointments" />
+    </flow>
+    <flow name="get:\patients\(patientId):api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="9c121c7d-6aa3-49fa-ac0e-1a8528c29d85">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+		<set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="ad0bb0ad-fb6f-425c-bf53-94b8a0cb5eaf" variableName="correlationId"/>
+		<flow-ref doc:name="Flow Reference" doc:id="2758515d-a701-4d23-8288-8851953b5d3e" name="getPatientByID" />
+    </flow>
+    <flow name="get:\patients\(patientId)\insurance:api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="7f7999cd-8d00-4b4e-9c3f-87dd6f5bd1ed">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+        <set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="337d8ef8-82e0-4b82-b030-028e768d58c7" variableName="correlationId" />
+		<flow-ref doc:name="Flow Reference" doc:id="69f225c2-be34-4b63-a5af-5cca70b8ecec" name="getInsuranceByPatientId" />
+    </flow>
+    <flow name="post:\appointment:application\json:api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="296ada7e-860c-4454-94b3-305d8296d8e2">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+        <set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="379af709-5ec0-4432-854d-763c64d350f2" variableName="correlationId" />
+		<flow-ref doc:name="Flow Reference" doc:id="7b5751de-7a5b-4b84-82c9-860685453254" name="postAppointment" />
+    </flow>
+    <flow name="post:\auth\register:application\json:api-booking-appointment-config">
+        <ee:transform doc:name="Transform Message" doc:id="f86d0cc7-7a79-4549-bc21-03e5cd31ed5f">
+            <ee:message>
+                <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload]]></ee:set-payload>
+            </ee:message>
+        </ee:transform>
+		<flow-ref doc:name="Flow Reference" doc:id="02ab47ff-d490-4c04-8373-73b670180ab0" name="registerNewPatient" />
+    </flow>
+</mule>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:email="http://www.mulesoft.org/schema/mule/email" xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:db="http://www.mulesoft.org/schema/mule/db"
+	xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd">
+	<db:config name="Database_Config" doc:name="Database Config" doc:id="0709ba1e-e72e-49eb-aaf1-66e35209ccff" >
+		<db:my-sql-connection host="localhost" port="3306" user="root" password="ahmedmikhlif" database="AppointmentBooking" />
+	</db:config>
+	<os:object-store name="Object_store-AppointmentTimeStore" doc:name="Object store" doc:id="70b60ce7-d06b-4a61-8230-8182b3e47bbf" entryTtl="10" entryTtlUnit="MINUTES"/>
+	<email:smtp-config name="Email_SMTP" doc:name="Email SMTP" doc:id="1506c5b6-d2ca-4aab-bb32-45ee481415c5" >
+		<email:smtp-connection host="smtp.gmail.com" port="587" user="maherabbas301@gmail.com" password="mnjl ukrv vtjc guik" timeoutUnit="DAYS">
+			<email:properties >
+				<email:property key="mail.smtp.starttls.enable" value="true" />
+			</email:properties>
+		</email:smtp-connection>
+	</email:smtp-config>
+</mule>

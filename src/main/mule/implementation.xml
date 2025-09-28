@@ -1,0 +1,634 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:email="http://www.mulesoft.org/schema/mule/email" xmlns:os="http://www.mulesoft.org/schema/mule/os"
+	xmlns:crypto="http://www.mulesoft.org/schema/mule/crypto"
+	xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core" xmlns:db="http://www.mulesoft.org/schema/mule/db" xmlns:validation="http://www.mulesoft.org/schema/mule/validation" xmlns="http://www.mulesoft.org/schema/mule/core" xmlns:doc="http://www.mulesoft.org/schema/mule/documentation" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+http://www.mulesoft.org/schema/mule/validation http://www.mulesoft.org/schema/mule/validation/current/mule-validation.xsd
+http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+http://www.mulesoft.org/schema/mule/crypto http://www.mulesoft.org/schema/mule/crypto/current/mule-crypto.xsd
+http://www.mulesoft.org/schema/mule/os http://www.mulesoft.org/schema/mule/os/current/mule-os.xsd
+http://www.mulesoft.org/schema/mule/email http://www.mulesoft.org/schema/mule/email/current/mule-email.xsd">
+	<flow name="registerNewPatient" doc:id="51306fcb-ff39-4617-b69f-e99b1b62814b">
+		<set-variable value="#[uuid()]" doc:name="Set Correlation ID" doc:id="e59e192a-9758-45a3-9ab3-e96eb5b0cd29" variableName="correlationId"/>
+		<set-variable value="#[message.payload default {}]" doc:name="Set Original Payload" doc:id="acdf7027-72c6-48e5-98d8-b5dc9ec42dbf" variableName="originalPayload"/>
+		<validation:is-email doc:name="email" doc:id="a9fcc546-0d41-4a01-84ad-1292d1bffe95" email="#[payload.email]"/>
+		<db:select doc:name="Check DB" doc:id="d0c449a3-ee6a-4460-b8bf-3b8bc058f736" config-ref="Database_Config">
+			<db:sql ><![CDATA[SELECT * FROM patients WHERE email = :email]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{ email: vars.originalPayload.email }]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="ed8788fa-3b3c-4059-b476-a19855325d8d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+payload default []
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<choice doc:name="Patient Ex" doc:id="543a0578-1c48-4fd5-9494-969dadcb5e23" >
+			<when expression="#[sizeOf(payload) &gt; 0]">
+				<set-payload value='#[{message: "Patient already exists", patientId: payload[0].patientId}]' doc:name="Patient Found" doc:id="0c6079bb-5ffe-4971-9ebc-91164b7a6773" />
+			</when>
+			<otherwise >
+				<db:select doc:name="Get Last Patient ID" doc:id="612108be-9c1d-48b6-864f-30def454b810" config-ref="Database_Config">
+					<db:sql ><![CDATA[SELECT patientId
+FROM patients
+ORDER BY CAST(SUBSTRING(patientId, 5) AS UNSIGNED) DESC
+LIMIT 1
+]]></db:sql>
+				</db:select>
+				<ee:transform doc:name="Transform Message" doc:id="9a4d1d93-a939-4655-9fc6-cf3ae66feaf9">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+var lastRecord = (payload default []) map ((item) -> item)
+var lastId = (lastRecord[0].patientId default "PAT-0000") as String
+var numberPart = (lastId splitBy "-")[1] as Number
+---
+{
+    patientId: "PAT-" ++ ((numberPart + 1) as String {format: "0000"})
+}
+
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<set-variable value="#[payload.patientId]" doc:name="Set Patient ID" doc:id="607dd2fa-571b-4d65-b6be-dbed9290a9ac" variableName="patientId" />
+				<crypto:jce-encrypt-pbe doc:name="Jce encrypt pbe" doc:id="a5d42691-160c-4069-a3b7-4359fa8e940f" password="MyStrongPassword123" passwordSalt="true" iterationCount="#[100000]"/>
+				<set-variable value="#[payload]" doc:name="passwordHash" doc:id="4b0d8b0c-d781-43d8-ab17-4db78c3583a1" variableName="passwordHash"/>
+				<ee:transform doc:name="Transform Message" doc:id="aa86da58-271b-44b1-8abc-15e03f0d2194">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+import toBase64 from dw::core::Binaries
+output application/json
+---
+{
+    patientId: vars.patientId,
+    firstName: vars.originalPayload.firstName,
+    lastName: vars.originalPayload.lastName,
+    email: vars.originalPayload.email,
+    phone: vars.originalPayload.phone,
+    gender: vars.originalPayload.gender,
+    address: vars.originalPayload.address,
+    dateOfBirth: vars.originalPayload.dateOfBirth,
+    passwordHash: toBase64(payload),
+    insurance: vars.originalPayload.insurance,
+    reasonOfVisit: vars.originalPayload.reasonOfVisit 
+}
+]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+				<try doc:name="Try" doc:id="84efc24f-d4ad-4f42-85a8-0714a16a836a" >
+					<db:insert doc:name="Insert" doc:id="aa34fe8c-528c-4811-b59e-2b4a8d7377c0" config-ref="Database_Config">
+						<db:sql ><![CDATA[      INSERT INTO patients (patientId, firstName, lastName, email, phone,gender, address, dateOfBirth, passwordHash,insurance,  reasonOfVisit)
+        VALUES (:patientId, :firstName, :lastName, :email, :phone, :gender, :address, :dateOfBirth, :passwordHash, :insurance,  :reasonOfVisit)]]></db:sql>
+						<db:input-parameters ><![CDATA[#[{
+    patientId: payload.patientId,
+    firstName: payload.firstName,
+    lastName: payload.lastName,
+    email: payload.email,
+    phone: payload.phone,
+    gender: payload.gender,
+    address: payload.address,
+    dateOfBirth: payload.dateOfBirth,
+    passwordHash: payload.passwordHash,
+    insurance: payload.insurance,
+     reasonOfVisit: payload.reasonOfVisit
+}]]]></db:input-parameters>
+					</db:insert>
+					<error-handler >
+						<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="63af6bf7-c8f2-4dba-b5c1-8f363575a5c6" type="ANY">
+							<set-payload value='#[{"error":"Could not register the patient"}]' doc:name="Set Payload" doc:id="0b23c0f4-38ab-4258-b7ac-222891585b4b" />
+							<logger level="INFO" doc:name="Logger" doc:id="718eb10e-03ae-4dd5-8390-71c7e54153a4" message="Database insert failed #[error.description]"/>
+						</on-error-propagate>
+					</error-handler>
+				</try>
+				<ee:transform doc:name="Transform Message" doc:id="cf4ec13f-b214-4fa0-a415-b31bd0e70673" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+  
+    message: "Patient registered successfully",
+    patientId: vars.patientId,
+    correlationId: vars.correlationId
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</otherwise>
+		</choice>
+	</flow>
+	<flow name="getPatientByID" doc:id="a8fd0c24-3822-404b-93ed-cb2e2c34678e" >
+		<logger level="INFO" doc:name="Logger" doc:id="518505e7-3b4d-499d-9686-c03259c5014b" message="GET request received for patient #[attributes.uriParams.patientId], correlationId: #[vars.correlationId]"/>
+		<validation:is-not-null doc:name="Validate patientId" doc:id="d3725222-ccbd-42ea-9747-66dc7c36ddf8" value="#[attributes.uriParams.patientId]"/>
+		<db:select doc:name="Select Patient Profile" doc:id="278b3138-aef6-49a6-af6e-449994bf85f0" config-ref="Database_Config">
+			<db:sql ><![CDATA[SELECT *
+FROM patient_records
+WHERE patientId = :patientId
+]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	patientId: attributes.uriParams.patientId
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="05be68c1-7917-4e20-aeab-78c6ca402990" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+if (payload is Array and sizeOf(payload) > 0) 
+    ({
+        success: true,
+        correlationId: vars.correlationId,
+        data: payload[0]
+    })
+else 
+    ({
+        success: false,
+        correlationId: vars.correlationId,
+        error: "Patient not found"
+    })
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<error-handler >
+			<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="feab5034-44c1-4306-99a1-b66b7f7153e7" type="ANY">
+				<logger level="ERROR" doc:name="Logger" doc:id="52e26de2-3bb2-4247-9da1-03b52e310777" message="Error in getPatientByID: #[error.description], correlationId: #[vars.correlationId]"/>
+				<set-payload value="#[{&#10;                success: false,&#10;                correlationId: vars.correlationId,&#10;                error: error.description&#10;            }]" doc:name="Set Payload" doc:id="89832539-3974-4f9c-acd1-f2c21cb3c5b9" />
+			</on-error-continue>
+		</error-handler>
+	</flow>
+	<flow name="putPatientByID" doc:id="88f9cced-dc80-4369-84a8-757bbed106ea">
+		<logger level="INFO" doc:name="Logger" doc:id="8795d39a-3e80-4461-8c51-bb69149af8ff" message="PUT request received for patient #[attributes.uriParams.patientId], correlationId: #[vars.correlationId]"/>
+		<validation:is-not-null doc:name="Validate patientId" doc:id="f9d517bc-3c76-4562-ab35-88b81dc4adea" value="#[attributes.uriParams.patientId]" />
+		<validation:is-not-null doc:name="Validate firstName" doc:id="c849232f-14a5-4123-8ac5-a6d81abadeed" value="#[payload.firstName]"/>
+		<validation:is-not-null doc:name="validate lastName" doc:id="fcf47725-8a85-416d-b08c-0f1fc04fac1e" value="#[payload.lastName]"/>
+		<db:update doc:name="Update Patient Profile" doc:id="75355061-742a-4447-a7c1-67cbc6677a3e">
+			<db:sql ><![CDATA[UPDATE patient_records
+SET
+    firstName         = :firstName,
+    lastName          = :lastName,
+    email             = :email,
+    phone             = :phone,
+    gender            = :gender,
+    address           = :address,
+    dateOfBirth       = :dateOfBirth,
+    insurance         = :insurance,
+    insuranceProvider = :insuranceProvider,
+    policyNumber      = :policyNumber,
+    billingAddress    = :billingAddress,
+    outstandingBalance= :outstandingBalance,
+    lastPaymentDate   = :lastPaymentDate,
+    paymentMethod     = :paymentMethod,
+    paymentStatus     = :paymentStatus,
+    reasonOfVisit     = :reasonOfVisit,
+    medicalHistory    = :medicalHistory,
+    allergies         = :allergies,
+    medications       = :medications,
+    immunizations     = :immunizations,
+    labResults        = :labResults,
+    accountStatus     = :accountStatus,
+    updated_at        = CURRENT_TIMESTAMP
+WHERE patientId = :patientId;
+]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+            patientId: attributes.uriParams.patientId,
+            firstName: payload.firstName,
+            lastName: payload.lastName,
+            email: payload.email,
+            phone: payload.phone,
+            gender: payload.gender,
+            address: payload.address,
+            dateOfBirth: payload.dateOfBirth,
+            insurance: payload.insurance,
+            insuranceProvider: payload.insuranceProvider,
+            policyNumber: payload.policyNumber,
+            billingAddress: payload.billingAddress,
+            outstandingBalance: payload.outstandingBalance,
+            lastPaymentDate: payload.lastPaymentDate,
+            paymentMethod: payload.paymentMethod,
+            paymentStatus: payload.paymentStatus,
+            reasonOfVisit: payload.reasonOfVisit,
+            medicalHistory: payload.medicalHistory,
+            allergies: payload.allergies,
+            medications: payload.medications,
+            immunizations: payload.immunizations,
+            labResults: payload.labResults,
+            accountStatus: payload.accountStatus
+        }]]]></db:input-parameters>
+		</db:update>
+		<ee:transform doc:name="Transform Message" doc:id="5c17c1a6-79b5-452c-9a51-55ecb9f146b8" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    success: true,
+    correlationId: vars.correlationId,
+    message: "Patient updated successfully"
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<error-handler >
+			<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="10da22a3-1ba0-478c-a990-4f2d56284a5e" type="ANY">
+				<logger level="ERROR" doc:name="Logger" doc:id="4bad155c-31a2-4126-a669-243cc7c7e70d" message="Error updating patient: #[error.description], correlationId: #[vars.correlationId]"/>
+				<set-payload value='#[{&#10;                success: false,&#10;                correlationId: vars.correlationId,&#10;                error: error.description&#10;            }]' doc:name="Set Payload" doc:id="1e73316e-2e08-4cad-8ab0-8a43a4e870c7" />
+			</on-error-continue>
+		</error-handler>
+	</flow>
+	<flow name="getInsuranceByPatientId" doc:id="5e239a2d-f311-448b-9adf-ebdfefbb564d" >
+		<logger level="INFO" doc:name="Logger" doc:id="0f39b3b0-fbbe-4882-add0-698a435ced59" message="GET insurance for patient #[attributes.uriParams.patientId], correlationId: #[vars.correlationId]" />
+		<validation:is-not-null doc:name="patientId" doc:id="83738fde-7be8-4e09-b3d7-5de67eda39d1" value="#[attributes.uriParams.patientId]" />
+		<db:select doc:name="Select Patient Insurance" doc:id="7f140349-1d65-4712-8d82-faa8b6ec2137">
+			<db:sql ><![CDATA[SELECT * FROM patient_insurance WHERE patientId = :patientId;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{ patientId: attributes.uriParams.patientId }]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="0981dd8e-1b26-4ffa-990a-3bc625b7f1da" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+if (sizeOf(payload) > 0)
+    { success: true, correlationId: vars.correlationId, data: payload[0] }
+else
+    { success: false, correlationId: vars.correlationId, message: "No insurance found for patient" }
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+        <error-handler >
+			<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="bf0e1ed8-6397-45cd-b0a6-2ffbabde7f56" type="ANY">
+				<set-payload value="#[{ success: false, correlationId: vars.correlationId, error: error.description }]" doc:name="Set Payload" doc:id="36343ab3-802f-4f5c-ba74-dadb75b292dd" />
+				<set-variable value='#["500"]' doc:name="Set Variable" doc:id="c211d8cb-9fbf-4805-be1c-fec1574069e3" variableName="httpStatus"/>
+			</on-error-continue>
+		</error-handler>
+	</flow>
+	<flow name="putInsuranceByPatientID" doc:id="9e5b75fc-4819-4239-a4fa-c49cff20f1aa" >
+		<logger level="INFO" doc:name="Logger" doc:id="a8d1b618-31ae-4f22-9bd5-ebf8cb90f7ef" message="PUT insurance for patient #[attributes.uriParams.patientId], correlationId: #[vars.correlationId]" />
+		<validation:is-not-null doc:name="patientId" doc:id="c5ee3d7c-a535-4de7-a666-0b1e329b942c" value="#[attributes.uriParams.patientId]" />
+		<validation:is-not-null doc:name="insuranceProvider" doc:id="ce98b905-30fb-4cb1-996f-55b57f9cdb94" value="#[payload.insuranceProvider]"/>
+		<validation:is-not-null doc:name="policyNumber" doc:id="4884020e-adce-4c37-a1bb-12bb66f5ee8b" value="#[payload.policyNumber]"/>
+		<db:update doc:name="Update Patient Insurance" doc:id="d7a1283c-4d89-4e6c-9cfe-462fb1e049b4">
+			<db:sql ><![CDATA[UPDATE patient_insurance
+SET insuranceProvider   = :insuranceProvider,
+    policyNumber        = :policyNumber,
+    coverageStatus      = :coverageStatus,
+    planType            = :planType,
+    copayOfficeVisit    = :copayOfficeVisit,
+    deductibleTotal     = :deductibleTotal,
+    network             = :network,
+    updatedAt           = CURRENT_TIMESTAMP
+WHERE patientId = :patientId;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+    patientId: attributes.uriParams.patientId,
+    insuranceProvider: payload.insuranceProvider,
+    policyNumber: payload.policyNumber,
+    coverageStatus: payload.coverageStatus,
+    planType: payload.planType,
+    copayOfficeVisit: payload.copayOfficeVisit,
+    deductibleTotal: payload.deductibleTotal,
+    network: payload.network
+}]]]></db:input-parameters>
+		</db:update>
+		<ee:transform doc:name="Transform Message" doc:id="7ddbdcea-76cc-4566-8d3f-c99e1d685895" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{ success: true, correlationId: vars.correlationId, message: "Patient insurance updated successfully" }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<error-handler >
+			<on-error-continue enableNotifications="true" logException="true" doc:name="On Error Continue" doc:id="07ca5534-13f4-4527-af6f-75167a961ed2" type="ANY" >
+				<set-payload value='#[{ success: false, correlationId: vars.correlationId, error: error.description }]' doc:name="Set Payload" doc:id="ca3f35a2-2527-43cd-b64b-3fd5aa452803" />
+				<set-variable value='#["500"]' doc:name="Set Variable" doc:id="421b3b0c-bd20-4e6d-a056-7d510bb31857" variableName="httpStatus" />
+			</on-error-continue>
+		</error-handler>
+	</flow>
+	<flow name="getDoctors" doc:id="b02d69a1-07e6-4c3c-8e95-3c8ee71e784a" >
+		<logger level="INFO" doc:name="Logger" doc:id="7a576bb6-0248-482b-a2c6-20ce5774ef8a" message="Request to GET /doctors | CorrelationId: #[correlationId] | Params: #[attributes.queryParams]"/>
+		<ee:transform doc:name="Transform Message" doc:id="84d052fc-9491-4bd0-b237-8f764c12272c">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/java
+var qp = attributes.queryParams
+---
+{
+    name: qp.name default null,
+    specialty: qp.specialty default null,
+    location: qp.location default null,
+    
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<db:select doc:name="Fetch Doctor " doc:id="b38716ff-c1ea-40f6-820d-372cee97ff7f">
+			<db:sql><![CDATA[SELECT * 
+FROM doctors
+WHERE (:name IS NULL OR CONCAT(firstName, ' ', lastName) LIKE CONCAT('%', :name, '%'))
+  AND (:specialty IS NULL OR specialty LIKE CONCAT('%', :specialty, '%'))
+  AND (:location IS NULL OR location LIKE CONCAT('%', :location, '%'));
+      ]]></db:sql>
+			<db:input-parameters><![CDATA[#[{
+	name:attributes.queryParams.name default null,
+	specialty:attributes.queryParams.specialty default null,
+	location:attributes.queryParams.location default null
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="653a3ff5-072d-4cd9-8bea-d6de14e6f13b">
+					<ee:message>
+						<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    success: true,
+    count: sizeOf(payload),
+    doctors: payload map (item) -> {
+        doctorId: item.doctorId,
+        name: item.firstName ++ " " ++ item.lastName,
+        credentials: item.credentials,
+        phone: item.phone,
+        specialty: item.specialty,
+        location: item.location
+    }
+}]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+	</flow>
+	<flow name="getDoctorByID" doc:id="59b9b727-d5f2-4e0c-8b51-4da9d16a2806" >
+		<logger level="INFO" doc:name="Logger" doc:id="8f5e5929-f8f8-4b26-9e9f-c2fd2fd2ad18" message="Get request for doctor #[payload]"/>
+		<validation:is-not-null doc:name="Validate doctorId" doc:id="a4c0e271-305d-4b6b-b73c-43d815c0aa07" value="#[attributes.uriParams.doctorId]" />
+		<db:select doc:name="Select" doc:id="90e2d463-ca01-482b-9da7-cfb79a01a0fe">
+			<db:sql ><![CDATA[SELECT * 
+FROM doctors where doctorId = :doctorId;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	doctorId: attributes.uriParams.doctorId
+}]]]></db:input-parameters>
+		</db:select>
+		<choice doc:name="Choice" doc:id="04ab85e0-d881-4b67-b801-00fa6daf79f9" >
+			<when expression="#[isEmpty(payload)]">
+				<ee:transform doc:name="Not Found" doc:id="3f4c630e-945b-4635-8500-f2450f9ce881" >
+					<ee:message >
+						<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{ success: false, message: "Doctor not found" }]]></ee:set-payload>
+					</ee:message>
+				</ee:transform>
+			</when>
+			<otherwise >
+				<ee:transform doc:name="Doctor Found" doc:id="f43b6259-74db-4d9b-9012-66212c77145b">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{ success: true, doctor: payload[0] }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+			</otherwise>
+		</choice>
+	</flow>
+	<flow name="getDoctoravailablity" doc:id="c2be403a-fe11-47c2-ad73-73ee80820465" >
+		<logger level="INFO" doc:name="Logger" doc:id="820888e5-22fc-40ec-bfb3-d3290aa45833" message="Fetching availability for doctorId #[attributes.uriParams.doctorId]"/>
+		<validation:is-not-null doc:name="Validate doctorId" doc:id="dd196f3a-10c4-4f6a-9664-504b171180a9" value="#[attributes.uriParams.doctorId]" />
+		<db:select doc:name="Select Availabilty" doc:id="4cab951e-f1c2-4434-a6a9-6d7003d2ad94">
+			<db:sql ><![CDATA[ SELECT d.doctorId,
+                   d.firstName,
+                   d.lastName,
+                   da.availableDate,
+                   s.slotTime,
+                   s.isAvailable
+            FROM Doctors d
+            JOIN DoctorAvailability da ON d.doctorId = da.doctorId
+            JOIN AvailabilitySlots s  ON da.availabilityId = s.availabilityId
+            WHERE da.doctorId = :doctorId
+              AND (:startDate IS NULL OR da.availableDate >= :startDate)
+              AND (:endDate   IS NULL OR da.availableDate <= :endDate)
+            ORDER BY da.availableDate, s.slotTime;]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	doctorId: attributes.uriParams.doctorId,
+            startDate: attributes.queryParams.startDate default null,
+            endDate: attributes.queryParams.endDate   default null
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="b4c5ddf4-c0fd-46e6-a5b0-a1befdd63cd1">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+if (isEmpty(payload))
+    { success: false, message: "No availability found" }
+else
+    {
+        success: true,
+        doctorId: payload[0].doctorId,
+        doctorName: payload[0].firstName ++ " " ++ payload[0].lastName,
+        availability:
+            payload
+            groupBy ((item) -> item.availableDate)
+            pluck ((value, key) -> {
+                availableDate: key,
+                slots: value map (v) -> {
+                    slotTime: (v.slotTime as Time) as String {format: "HH:mm"},
+                    isAvailable: v.isAvailable
+                }
+            }) 
+    }]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<choice doc:name="Choice (Reserve Slot)" doc:id="234de62e-5b4b-4906-b2f6-7312725c51cb">
+			<when expression="#[attributes.queryParams.selectedDate != null &#10;                            and attributes.queryParams.selectedSlot != null &#10;                            and attributes.queryParams.patientId != null]">
+				<os:store doc:name="Store Reserve Slot" doc:id="726dd3bc-bc9d-4fb7-b8eb-e0fac60258d5" key="#[attributes.uriParams.doctorId ++ '-' ++ attributes.queryParams.selectedDate ++ '-' ++ attributes.queryParams.selectedSlot]">
+					<os:value ><![CDATA[#[attributes.queryParams.patientId]]]></os:value>
+				</os:store>
+			</when>
+			<otherwise>
+				<logger level="INFO" doc:name="Logger" doc:id="85939c7e-160f-4a9d-b5dd-8ef5a437a9c0" message="No temporary reservation made"/>
+			</otherwise>
+		</choice>
+	</flow>
+	<flow name="postAppointment" doc:id="46401977-9938-4679-bc29-86a7d684fa12" >
+		<set-variable value="#[message.payload default {}]" doc:name="Set Original Payload" doc:id="97e16203-b249-46ea-9249-9ffff6db068a" variableName="originalPayload"/>
+		<validation:is-not-null doc:name="patientId" doc:id="1e1ad823-be49-44fc-86cb-821a5df03b5a" value="#[payload.patientId]"/>
+		<validation:is-not-null doc:name="doctorId" doc:id="ba2d37a7-3354-4b29-833f-1eb498744aa4" value="#[payload.doctorId]"/>
+		<validation:is-not-null doc:name="appointmentDate" doc:id="7f7522a7-c566-4b69-a8ad-a2004513bfba" value="#[payload.appointmentDate]"/>
+		<db:select doc:name="Get Last Appointment ID" doc:id="cd264f6e-9493-4a5e-9d4f-b42efd16f614">
+			<db:sql ><![CDATA[ SELECT appointmentId
+            FROM appointments
+            ORDER BY CAST(SUBSTRING(appointmentId, 6) AS UNSIGNED) DESC
+            LIMIT 1]]></db:sql>
+		</db:select>
+		<ee:transform doc:name="Generate Appointment ID" doc:id="23ed6bf5-e52d-4d07-8739-f740ac7bc772" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+var lastRecord = payload default [{}]
+var lastId = (lastRecord[0].appointmentId default "APT-0000") as String
+var numberPart = (lastId splitBy "-")[1] as Number
+---
+{
+    appointmentId: "APPT-" ++ ((numberPart + 1) as String {format: "0000"})
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<set-variable value="#[payload.appointmentId]" doc:name="Set Appointment ID" doc:id="46053574-7a42-42c9-a948-15afa66bffa5" variableName="appointmentId"/>
+		<db:select doc:name="Check Existing Appointment" doc:id="c6c83c7d-9cae-4f64-b10f-3492f492323d">
+			<db:sql ><![CDATA[SELECT *
+FROM appointments
+WHERE patientId = :patientId
+  AND doctorId  = :doctorId
+  AND appointmentDate = :appointmentDate
+  AND timeSlot = :timeSlot
+]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+	patientId: vars.originalPayload.patientId,
+            doctorId: vars.originalPayload.doctorId,
+            appointmentDate: vars.originalPayload.appointmentDate,
+            timeSlot: vars.originalPayload.timeSlot
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="3c0c4cc0-297c-49be-b045-771410497615" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+(payload default []) as Array]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<choice doc:name="Choice (Check Existing Appointment)" doc:id="b73689e1-01cf-4138-a94a-adb0dda7fb60" >
+			<when expression="#[!isEmpty(payload)]">
+				<set-payload value='#[{&#10;                message: "Appointment already exists",&#10;                appointmentId: payload[0].appointmentId&#10;            }]' doc:name="Appointment Exists" doc:id="ebc3e50b-2c05-4078-abcb-e179c24b0dc2" />
+			</when>
+			<otherwise>
+				<try doc:name="Try" doc:id="626e81aa-41f4-4c92-a0d3-a3483348075e" >
+					<db:insert doc:name="Insert Appointment" doc:id="9493d813-030d-4753-a757-edf7ac9b5d9f">
+			<db:sql><![CDATA[INSERT INTO appointments 
+(appointmentId, patientId, doctorId, appointmentDate, timeSlot, status, location, address, city, state, zipcode)
+VALUES 
+(:appointmentId, :patientId, :doctorId, :appointmentDate, :timeSlot, :status, :location, :address, :city, :state, :zipcode);]]></db:sql>
+			<db:input-parameters><![CDATA[#[{
+    appointmentId: vars.appointmentId,
+    patientId: vars.originalPayload.patientId,
+    doctorId: vars.originalPayload.doctorId,
+    appointmentDate: vars.originalPayload.appointmentDate,
+    timeSlot: vars.originalPayload.timeSlot,
+    status: vars.originalPayload.status,
+    location: vars.originalPayload.location,
+    address: vars.originalPayload.address,
+    city: vars.originalPayload.city,
+    state: vars.originalPayload.state,
+    zipcode: vars.originalPayload.zipcode
+}]]]></db:input-parameters>
+		</db:insert>
+					<set-payload doc:name="Set Success Payload" doc:id="4f16d6c4-acd6-4eed-b74b-5abc5e9e8057" value='#[{&#10;	status: "success", message: "Appointment booked successfully", appointmentId: vars.appointmentId&#10;}]' />
+					<!-- [STUDIO:"Send"]<email:send doc:name="Send" doc:id="c9948e88-3521-4cf4-b558-0f346341cfdd" config-ref="Email_SMTP" fromAddress="maherabbas301@gmail.com" subject="Appointment Confirmation">
+						<email:to-addresses>
+							<email:to-address value="ajmikhlif@gmail.com" />
+						</email:to-addresses>
+						<email:body contentType="text/plain">
+							<email:content><![CDATA[#[payload.message&#93;&#93;&#93;></email:content>
+						</email:body>
+					</email:send> [STUDIO] -->
+				</try>
+			</otherwise>
+		</choice>
+		<logger level="INFO" doc:name="Logger" doc:id="c57d1db5-db3a-42d1-9b10-0ec879f2ada6" message="Booking appointment #[vars.appointmentId]: #[payload]" />
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="3d696388-ce90-400f-aff3-f0ee38cb53d4" type="ANY">
+				<set-payload value='#[{"error":"Could not book the appointment"}]' doc:name="Set Payload" doc:id="1fb8b0dd-eeff-448d-85b6-5ebcf39c4914" />
+				<logger level="INFO" doc:name="Logger" doc:id="a46dde11-96d6-43c2-8e5d-fd50173ae89e" message="Appointment insert failed: #[error.description]"/>
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+	<flow name="getAppointments" doc:id="4ef3d00c-56cd-41c8-a264-ffc417f3b3db">
+		<logger level="INFO" doc:name="Logger" doc:id="63ad3d20-f7e8-4469-b849-774fa6fc99b8" message="#[payload]"/>
+		<choice doc:name="Choice(Validate patientId)" doc:id="b4c3885a-25fe-4adc-82b6-1560d641bb20" >
+			<when expression="#[attributes.uriParams.patientId != null and attributes.uriParams.patientId != '']">
+				<logger level="INFO" doc:name="Logger" doc:id="422c7afc-5451-497a-98b9-e17ad707725d" message="#[payload]"/>
+			</when>
+			<otherwise >
+				<set-payload value='#[{"success": false, "message": "patientId is required", "correlationId": vars.correlationId}]' doc:name="Set Payload" doc:id="9837fc36-569e-4800-b904-7228b16e9a73" />
+				<raise-error doc:name="Raise error" doc:id="4c5dc9ad-957c-4a37-b3ef-b20122581d1e" type='"VALIDATION:INVALID_PAYLOAD"'/>
+			</otherwise>
+		</choice>
+		<db:select doc:name="Select Appointments" doc:id="cd2c2068-27ab-4845-8d46-f210ed431de8">
+			<db:sql ><![CDATA[SELECT * 
+FROM appointments
+WHERE patientId = :patientId
+ORDER BY appointmentDate DESC;
+]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{
+    "patientId": attributes.uriParams.patientId
+}]]]></db:input-parameters>
+		</db:select>
+		<ee:transform doc:name="Transform Message" doc:id="dacba8dc-77a3-4c86-a070-94ab4998b900">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+payload default []
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="3f9c42f6-2817-4473-8ce9-79774535028f" type="ANY">
+				<set-payload value='#[{"success": false, "message": "Failed to fetch appointments", "correlationId": vars.correlationId}]' doc:name="Set Payload" doc:id="8ff05c83-5d19-4953-8cf6-cb173c9b05e1" />
+			</on-error-propagate>
+		</error-handler>
+		
+	</flow>
+	<flow name="putAppointment" doc:id="3444ca5e-8279-4870-9ac1-e87653194369" >
+		<set-variable value="#[attributes.uriParams.appointmentId]" doc:name="Set Appointment ID" doc:id="0c5e6b4d-0c29-4ca5-92a9-420a486a92d1" variableName="appointmentId"/>
+		<logger level="INFO" doc:name="Logger" doc:id="15d922c6-9ec3-4cda-a32c-87a9db8bcb5d" message="put appointment #[attributes.uriParams.appointmentId], correlationId: #[vars.correlationId]"/>
+		<choice doc:name="Choice(Validate Payload)" doc:id="f7be38b7-0659-410d-ab02-5584f6801b73" >
+			<when expression="#[payload.appointmentDate != null and payload.appointmentDate != '' &#10;                        and payload.timeSlot != null and payload.timeSlot != '']">
+				<logger level="WARN" doc:name="Logger" doc:id="2e3b4379-bcbb-4bcf-92e4-c8e1ec877b75" message="#[payload]" />
+			</when>
+			<otherwise >
+				<set-payload value='#[{"success": false, "message": "appointmentDate and timeSlot are required", "correlationId": vars.correlationId}]' doc:name="Set Payload" doc:id="b3403a5b-f75f-410c-8fe8-62ce614b3715" />
+				<raise-error doc:name="Raise error" doc:id="163204f9-3d61-4366-a1f8-d3b4c38d4a31" type='"VALIDATION:INVALID_PAYLOAD"'/>
+			</otherwise>
+		</choice>
+		<ee:transform doc:name="Transform Message" doc:id="32e66183-3dee-4b34-9709-7631373deb9d" >
+			<ee:message >
+				<ee:set-payload ><![CDATA[%dw 2.0
+output application/json
+---
+{
+    appointmentId: attributes.uriParams.appointmentId,
+    appointmentDate: payload.appointmentDate,
+    timeSlot: payload.timeSlot,
+    status: upper(payload.status) default "BOOKED",
+
+    timeDate: now() as String { format:"yyyy-MM-dd'T'HH:mm:ss"}
+}
+]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+		<db:update doc:name="Update Appointment" doc:id="8a7f9572-e58b-4850-8f33-517633f694b2">
+			<db:sql ><![CDATA[  UPDATE appointments 
+        SET appointmentDate = :appointmentDate,
+            timeSlot = :timeSlot,
+            status = :status
+        WHERE appointmentId = :appointmentId]]></db:sql>
+			<db:input-parameters ><![CDATA[#[{       
+	appointmentId: payload.appointmentId,
+        appointmentDate: payload.appointmentDate,
+        timeSlot: payload.timeSlot,
+        status: upper(payload.status) default "BOOKED"
+        }]]]></db:input-parameters>
+		</db:update>
+		<set-payload value='#[{&#10;    success: true,&#10;    message: "Appointment updated successfully",&#10;    appointmentId: vars.appointmentId,&#10;    correlationId: vars.correlationId&#10;}]' doc:name="Set Payload" doc:id="32c7cbab-07ff-43f6-82c5-51965b912c6b" />
+		<email:send doc:name="Send" doc:id="d4b9a02a-0258-4c94-8cd0-eda9bd22396d" config-ref="Email_SMTP" fromAddress="maherabbas301@gmail.com" subject="Appointment Confirmation" >
+			<email:to-addresses >
+				<email:to-address value="ajmikhlif@gmail.com" />
+			</email:to-addresses>
+			<email:body contentType="text/plain" >
+				<email:content ><![CDATA[#[payload.message]]]></email:content>
+			</email:body>
+		</email:send>
+		<error-handler >
+			<on-error-propagate enableNotifications="true" logException="true" doc:name="On Error Propagate" doc:id="92659d11-b387-4b86-ba78-c585bb606302" type="ANY">
+				<set-payload value='#[{&#10;            "success": false,&#10;            "message": "Failed to update appointment due to server error",&#10;            "correlationId": vars.correlationId&#10;        }]' doc:name="Set Payload" doc:id="58c03e22-6345-4edf-b6f8-d07d6443d3f6" />
+			</on-error-propagate>
+		</error-handler>
+	</flow>
+</mule>
